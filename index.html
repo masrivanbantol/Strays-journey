@@ -605,8 +605,10 @@
       .editorInner{
         position:relative; z-index:2;
         display:flex; flex-direction:column;
-        min-height:100dvh;
-        padding:14px 14px calc(16px + env(safe-area-inset-bottom));
+        height:100dvh;
+        overflow-y:auto;
+        -webkit-overflow-scrolling:touch;
+        padding:14px 14px calc(56px + env(safe-area-inset-bottom, 0px));
       }
       .editorHead{ display:flex; align-items:center; gap:10px; }
       .editorTitle{
@@ -620,11 +622,11 @@
       }
       .saveBtn:active{ transform:scale(.96); }
       .stageWrap{
-        flex:1; display:flex; align-items:center; justify-content:center;
+        flex:0 0 auto; display:flex; align-items:center; justify-content:center;
         padding:14px 0 10px; min-height:0;
       }
       .editStage{
-        position:relative; width:100%; max-width:440px;
+        position:relative; flex:0 0 auto; width:100%; max-width:440px;
         border-radius:14px; overflow:hidden;
         border:3px solid rgba(255,255,255,.8);
         box-shadow:0 14px 34px rgba(0,0,0,.55);
@@ -654,7 +656,8 @@
       .toolTab.active{ background:var(--gold); border-color:var(--gold); color:#161616; }
       .toolPanel{
         margin-top:10px; background:rgba(20,22,36,.92);
-        border:2px solid var(--game-line); border-radius:16px; padding:12px;
+        border:2px solid var(--game-line); border-radius:16px;
+        padding:12px 12px calc(20px + env(safe-area-inset-bottom, 0px));
       }
       .toolPanel[hidden]{ display:none; }
       .panelLabel{
@@ -697,6 +700,11 @@
         padding:10px 12px; min-height:48px;
         background:#fff; color:#161616; margin-bottom:10px;
       }
+      .sizeSlider{
+        --ink:#e8b34b;
+        --track:rgba(255,255,255,.22);
+      }
+      .sizeSlider:disabled{ opacity:.35; cursor:default; }
       .cropActions{ display:flex; gap:8px; margin-top:10px; }
       .cropActions .toolTab{ flex:1; }
       .cropActions .toolTab:disabled{ opacity:.4; cursor:default; }
@@ -1047,18 +1055,20 @@
 
           <div class="toolPanel" id="panelText" hidden>
             <input class="textInput" id="editorTextInput" type="text" maxlength="60" placeholder="Type your text here" aria-label="Text to add to the photo" />
-            <p class="panelLabel">Text color</p>
+            <p class="panelLabel">Font</p>
+            <div class="fontRow">
+              <button class="fontBtn fontBaloo active" id="fontBalooBtn">Baloo</button>
+              <button class="fontBtn fontNunito" id="fontNunitoBtn">Nunito</button>
+            </div>
+            <p class="panelLabel" style="margin-top:12px">Text color</p>
             <div class="colorRow" id="textColors">
               <button class="colorBtn active" data-color="#111111"><span class="dot" style="background:#111111"></span>Black</button>
               <button class="colorBtn" data-color="#e53935"><span class="dot" style="background:#e53935"></span>Red</button>
               <button class="colorBtn" data-color="#fb8c00"><span class="dot" style="background:#fb8c00"></span>Orange</button>
               <button class="colorBtn" data-color="#fdd835"><span class="dot" style="background:#fdd835"></span>Yellow</button>
             </div>
-            <p class="panelLabel">Font</p>
-            <div class="fontRow">
-              <button class="fontBtn fontBaloo active" id="fontBalooBtn">Baloo</button>
-              <button class="fontBtn fontNunito" id="fontNunitoBtn">Nunito</button>
-            </div>
+            <p class="panelLabel" style="margin-top:12px">Text size</p>
+            <input class="sizeSlider" id="textSizeSlider" type="range" min="12" max="240" step="1" value="48" aria-label="Text size" disabled />
             <div class="cropActions">
               <button class="toolTab" id="addTextBtn">Add Text</button>
             </div>
@@ -1066,7 +1076,7 @@
               <button class="historyBtn undoBtn" aria-label="Undo" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M12.5 8c-2.65 0-5.05.99-6.9 2.6L2 7v9h9l-3.62-3.62c1.39-1.16 3.16-1.88 5.12-1.88 3.54 0 6.55 2.31 7.6 5.5l2.37-.78C21.08 11.03 17.15 8 12.5 8z"/></svg></button>
               <button class="historyBtn redoBtn" aria-label="Redo" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M18.4 10.6C16.55 8.99 14.15 8 11.5 8c-4.65 0-8.58 3.03-9.96 7.22L3.9 16c1.05-3.19 4.06-5.5 7.6-5.5 1.95 0 3.73.72 5.12 1.88L6 16h9V7l-3.6 3.6z"/></svg></button>
             </div>
-            <p class="panelHint">Type your text, pick a color and a font, then tap Add Text to place it in the middle of the photo, or tap the photo to place it right there. Tap the arrows to step back or forward through your edits.</p>
+            <p class="panelHint">Type your text, pick a color and a font, then tap Add Text to place it in the middle of the photo, or tap the photo to place it right there. After that, drag a placed text to move it. Pinch it with two fingers to make it bigger or smaller, or use the Text size slider. Tap the arrows to step back or forward through your edits.</p>
           </div>
         </div>
       </section>
@@ -2548,6 +2558,7 @@
         var drawCtx = editDrawCanvas.getContext('2d');
         var cropCtx = editCropCanvas.getContext('2d');
         var editorTextInput = document.getElementById('editorTextInput');
+        var textSizeSlider = document.getElementById('textSizeSlider');
         var applyCropBtn = document.getElementById('applyCropBtn');
         var cancelCropBtn = document.getElementById('cancelCropBtn');
         var undoBtns = document.querySelectorAll('.undoBtn');
@@ -2597,6 +2608,19 @@
         var edCropRect = null;
         var edCropDragging = false;
         var edCurrentSrc = '';
+        /* Placed texts stay as movable objects instead of being baked
+           into the drawing layer, so the player can drag them around
+           and resize them after placing them. Pencil strokes live on
+           their own offscreen canvas underneath the texts. */
+        var edStrokeCanvas = document.createElement('canvas');
+        var edStrokeCtx = edStrokeCanvas.getContext('2d');
+        var edTexts = [];
+        var edSelectedText = -1;
+        var edPointers = {};
+        var edTextDrag = null;
+        var edPinch = null;
+        var edGestureDone = false;
+        var edSliderPreState = null;
 
         for (var gi = 0; gi < GALLERY_PHOTOS.length; gi++) {
           (function (src, num) {
@@ -2627,6 +2651,7 @@
           editCropCanvas.style.pointerEvents = tool === 'crop' ? 'auto' : 'none';
           editDrawCanvas.style.pointerEvents = tool === 'crop' ? 'none' : 'auto';
           if (tool !== 'crop') clearCropSelection();
+          renderDrawLayer();
         }
         document.getElementById('tabDrawBtn').addEventListener('click', function () { playClick(); setEditorTool('draw'); });
         document.getElementById('tabCropBtn').addEventListener('click', function () { playClick(); setEditorTool('crop'); });
@@ -2650,17 +2675,80 @@
         bindColorRow('drawColors', function (c) { edDrawColor = c; });
         bindColorRow('textColors', function (c) { edTextColor = c; });
 
+        /* ---------- Drawing layer rendering ----------
+           The visible drawing canvas is a composite: pencil strokes
+           from the offscreen stroke canvas, then every placed text at
+           its current position and size, then a dashed outline around
+           the selected text while the Text tool is active. */
+        function textFontString(t) { return '800 ' + t.size + 'px ' + t.font; }
+        function textBounds(t) {
+          drawCtx.save();
+          drawCtx.font = textFontString(t);
+          var w = drawCtx.measureText(t.text).width;
+          drawCtx.restore();
+          var pad = Math.max(8, t.size * 0.25);
+          return {
+            x: t.x - w / 2 - pad,
+            y: t.y - t.size * 0.7 - pad * 0.4,
+            w: w + pad * 2,
+            h: t.size * 1.4 + pad * 0.8
+          };
+        }
+        function drawTextObj(ctx, t) {
+          ctx.save();
+          ctx.font = textFontString(t);
+          ctx.textAlign = 'center';
+          ctx.textBaseline = 'middle';
+          ctx.lineWidth = Math.max(3, t.size / 9);
+          ctx.strokeStyle = 'rgba(255,255,255,0.85)';
+          ctx.strokeText(t.text, t.x, t.y);
+          ctx.fillStyle = t.color;
+          ctx.fillText(t.text, t.x, t.y);
+          ctx.restore();
+        }
+        function renderDrawLayer() {
+          var w = editDrawCanvas.width, h = editDrawCanvas.height;
+          if (!w || !h) return;
+          drawCtx.clearRect(0, 0, w, h);
+          if (edStrokeCanvas.width > 0) drawCtx.drawImage(edStrokeCanvas, 0, 0);
+          for (var i = 0; i < edTexts.length; i++) drawTextObj(drawCtx, edTexts[i]);
+          if (edTool === 'text' && edSelectedText >= 0 && edTexts[edSelectedText]) {
+            var b = textBounds(edTexts[edSelectedText]);
+            drawCtx.save();
+            drawCtx.strokeStyle = '#e8b34b';
+            drawCtx.lineWidth = Math.max(2, w / 220);
+            drawCtx.setLineDash([10, 7]);
+            drawCtx.strokeRect(b.x, b.y, b.w, b.h);
+            drawCtx.restore();
+          }
+        }
+        function syncTextSizeSlider() {
+          if (!textSizeSlider) return;
+          var t = edTexts[edSelectedText];
+          if (t) {
+            textSizeSlider.disabled = false;
+            textSizeSlider.max = Math.max(240, Math.ceil(t.size));
+            textSizeSlider.value = Math.round(t.size);
+            textSizeSlider.style.setProperty('--fill', ((t.size - textSizeSlider.min) / (textSizeSlider.max - textSizeSlider.min) * 100) + '%');
+          } else {
+            textSizeSlider.disabled = true;
+          }
+        }
+
         /* ---------- Undo and redo history ----------
-           Each entry is a flattened snapshot of the photo plus its
-           markings, so strokes, placed text and crops all restore
-           the same way. A fresh edit clears the redo stack. */
-        function snapshotEditor() {
-          var comp = document.createElement('canvas');
-          comp.width = editBaseCanvas.width; comp.height = editBaseCanvas.height;
-          var cctx = comp.getContext('2d');
-          cctx.drawImage(editBaseCanvas, 0, 0);
-          cctx.drawImage(editDrawCanvas, 0, 0);
-          return comp.toDataURL('image/png');
+           Each entry captures the photo, the stroke layer and the
+           placed text objects, so adding, moving and resizing text
+           all undo and redo the same way as strokes and crops.
+           A fresh edit clears the redo stack. */
+        function captureState() {
+          return {
+            w: editBaseCanvas.width,
+            h: editBaseCanvas.height,
+            base: editBaseCanvas.toDataURL('image/png'),
+            strokes: edStrokeCanvas.width > 0 ? edStrokeCanvas.toDataURL('image/png') : '',
+            texts: JSON.parse(JSON.stringify(edTexts)),
+            selected: edSelectedText
+          };
         }
         function updateHistoryButtons() {
           var i;
@@ -2668,60 +2756,87 @@
           for (i = 0; i < redoBtns.length; i++) redoBtns[i].disabled = edRedoStack.length === 0;
         }
         function pushHistory() {
-          edUndoStack.push(snapshotEditor());
+          pushHistoryState(captureState());
+        }
+        function pushHistoryState(state) {
+          edUndoStack.push(state);
           if (edUndoStack.length > 40) edUndoStack.shift();
           edRedoStack.length = 0;
           updateHistoryButtons();
         }
+        /* The photo display box is measured once, when a photo is
+           opened, and then locked. Every later fit (undo, redo, crop,
+           tool taps) reuses that same small box, so the photo stays
+           small and fixed and can never suddenly grow over the tools.
+           Height only changes from the browser bar or the keyboard
+           opening are ignored for the same reason. */
+        var edFitBox = null;
+        var edLastInnerW = window.innerWidth;
         function fitEditorStage(w, h) {
-          /* Size the stage from the wrap width and the height cap only,
-             never from the stage's own current width. Reading clientWidth
-             here made every undo and redo flip the photo between the
-             capped pixel width and full width, so it jumped small, big,
-             small, big. This version is stable: the same photo size
-             always produces the same stage size. */
           editStage.style.aspectRatio = w + ' / ' + h;
-          var wrap = editStage.parentElement;
-          var availW = wrap && wrap.clientWidth ? wrap.clientWidth : 320;
-          var maxW = Math.min(availW, 440);
-          var maxH = Math.max(220, window.innerHeight * 0.46);
-          var dispW = Math.min(maxW, maxH * w / h);
+          if (!edFitBox) {
+            var wrap = editStage.parentElement;
+            var availW = wrap && wrap.clientWidth ? wrap.clientWidth : 320;
+            edFitBox = {
+              maxW: Math.min(availW, 320),
+              maxH: Math.max(170, Math.min(window.innerHeight * 0.34, 320))
+            };
+          }
+          var dispW = Math.min(edFitBox.maxW, edFitBox.maxH * w / h);
           editStage.style.width = dispW + 'px';
           editStage.style.maxWidth = '100%';
         }
         window.addEventListener('resize', function () {
+          if (window.innerWidth === edLastInnerW) return;
+          edLastInnerW = window.innerWidth;
+          edFitBox = null;
           if (!editorView.hidden && editBaseCanvas.width > 0) {
             fitEditorStage(editBaseCanvas.width, editBaseCanvas.height);
           }
         });
-        function restoreSnapshot(dataUrl) {
-          var img = new Image();
-          img.onload = function () {
-            var w = img.naturalWidth, h = img.naturalHeight;
+        function restoreState(state) {
+          var w = state.w, h = state.h;
+          edTexts = JSON.parse(JSON.stringify(state.texts || []));
+          edSelectedText = typeof state.selected === 'number' ? state.selected : edTexts.length - 1;
+          if (edSelectedText >= edTexts.length) edSelectedText = edTexts.length - 1;
+          edTextDrag = null; edPinch = null; edPointers = {}; edGestureDone = false;
+          var baseImg = new Image();
+          var strokeImg = new Image();
+          var loaded = 0;
+          var needStroke = !!state.strokes;
+          function onLoad() {
+            loaded++;
+            if (loaded < (needStroke ? 2 : 1)) return;
             editBaseCanvas.width = w; editBaseCanvas.height = h;
             editDrawCanvas.width = w; editDrawCanvas.height = h;
             editCropCanvas.width = w; editCropCanvas.height = h;
+            edStrokeCanvas.width = w; edStrokeCanvas.height = h;
             baseCtx.clearRect(0, 0, w, h);
-            baseCtx.drawImage(img, 0, 0, w, h);
-            drawCtx.clearRect(0, 0, w, h);
+            baseCtx.drawImage(baseImg, 0, 0, w, h);
+            edStrokeCtx.clearRect(0, 0, w, h);
+            if (needStroke) edStrokeCtx.drawImage(strokeImg, 0, 0, w, h);
             cropCtx.clearRect(0, 0, w, h);
             fitEditorStage(w, h);
             clearCropSelection();
+            renderDrawLayer();
+            syncTextSizeSlider();
             updateHistoryButtons();
-          };
-          img.src = dataUrl;
+          }
+          baseImg.onload = onLoad;
+          baseImg.src = state.base;
+          if (needStroke) { strokeImg.onload = onLoad; strokeImg.src = state.strokes; }
         }
         function undoEdit() {
           if (!edUndoStack.length) return;
-          edRedoStack.push(snapshotEditor());
-          restoreSnapshot(edUndoStack.pop());
+          edRedoStack.push(captureState());
+          restoreState(edUndoStack.pop());
           playClick();
           liveRegion.textContent = 'Last edit undone.';
         }
         function redoEdit() {
           if (!edRedoStack.length) return;
-          edUndoStack.push(snapshotEditor());
-          restoreSnapshot(edRedoStack.pop());
+          edUndoStack.push(captureState());
+          restoreState(edRedoStack.pop());
           playClick();
           liveRegion.textContent = 'Edit redone.';
         }
@@ -2743,6 +2858,7 @@
 
         function openEditor(src) {
           edCurrentSrc = src;
+          edFitBox = null;
           editorBg.style.backgroundImage = 'url(' + src + ')';
           showView('editor');
           setEditorTool('draw');
@@ -2757,10 +2873,16 @@
             editBaseCanvas.width = w; editBaseCanvas.height = h;
             editDrawCanvas.width = w; editDrawCanvas.height = h;
             editCropCanvas.width = w; editCropCanvas.height = h;
+            edStrokeCanvas.width = w; edStrokeCanvas.height = h;
             baseCtx.clearRect(0, 0, w, h);
             baseCtx.drawImage(img, 0, 0, w, h);
+            edStrokeCtx.clearRect(0, 0, w, h);
             drawCtx.clearRect(0, 0, w, h);
             cropCtx.clearRect(0, 0, w, h);
+            edTexts = [];
+            edSelectedText = -1;
+            edTextDrag = null; edPinch = null; edPointers = {}; edGestureDone = false;
+            syncTextSizeSlider();
             fitEditorStage(w, h);
             liveRegion.textContent = 'Photo editor opened. Draw, crop or add text, then tap Save.';
           };
@@ -2777,25 +2899,27 @@
         function pencilWidth() { return Math.max(3, editDrawCanvas.width / 160); }
 
         function strokeSegment(x1, y1, x2, y2) {
-          drawCtx.save();
-          drawCtx.globalCompositeOperation = 'source-over';
-          drawCtx.strokeStyle = edDrawColor;
-          drawCtx.lineWidth = pencilWidth();
-          drawCtx.lineCap = 'round';
-          drawCtx.lineJoin = 'round';
-          drawCtx.beginPath();
-          drawCtx.moveTo(x1, y1);
-          drawCtx.lineTo(x2, y2);
-          drawCtx.stroke();
-          drawCtx.restore();
+          edStrokeCtx.save();
+          edStrokeCtx.globalCompositeOperation = 'source-over';
+          edStrokeCtx.strokeStyle = edDrawColor;
+          edStrokeCtx.lineWidth = pencilWidth();
+          edStrokeCtx.lineCap = 'round';
+          edStrokeCtx.lineJoin = 'round';
+          edStrokeCtx.beginPath();
+          edStrokeCtx.moveTo(x1, y1);
+          edStrokeCtx.lineTo(x2, y2);
+          edStrokeCtx.stroke();
+          edStrokeCtx.restore();
+          renderDrawLayer();
         }
         function strokeDot(x, y) {
-          drawCtx.save();
-          drawCtx.globalCompositeOperation = 'source-over';
-          drawCtx.fillStyle = edDrawColor;
+          edStrokeCtx.save();
+          edStrokeCtx.globalCompositeOperation = 'source-over';
+          edStrokeCtx.fillStyle = edDrawColor;
           var r = pencilWidth() / 2;
-          drawCtx.beginPath(); drawCtx.arc(x, y, r, 0, 7); drawCtx.fill();
-          drawCtx.restore();
+          edStrokeCtx.beginPath(); edStrokeCtx.arc(x, y, r, 0, 7); edStrokeCtx.fill();
+          edStrokeCtx.restore();
+          renderDrawLayer();
         }
         function stampText(x, y) {
           var txt = editorTextInput.value.replace(/^\s+|\s+$/g, '');
@@ -2806,40 +2930,115 @@
           }
           pushHistory();
           var size = Math.max(20, editDrawCanvas.width * 0.075);
-          drawCtx.save();
-          drawCtx.globalCompositeOperation = 'source-over';
-          drawCtx.font = '800 ' + size + 'px ' + edFont;
           /* Shrink the text until it fits inside the photo, so long
              words are not clipped at the edges. */
+          drawCtx.save();
+          drawCtx.font = '800 ' + size + 'px ' + edFont;
           var maxTextW = editDrawCanvas.width * 0.92;
           var textW = drawCtx.measureText(txt).width;
           if (textW > maxTextW && textW > 0) {
             size = Math.max(12, size * maxTextW / textW);
-            drawCtx.font = '800 ' + size + 'px ' + edFont;
           }
-          drawCtx.textAlign = 'center';
-          drawCtx.textBaseline = 'middle';
-          drawCtx.lineWidth = Math.max(3, size / 9);
-          drawCtx.strokeStyle = 'rgba(255,255,255,0.85)';
-          drawCtx.strokeText(txt, x, y);
-          drawCtx.fillStyle = edTextColor;
-          drawCtx.fillText(txt, x, y);
           drawCtx.restore();
+          edTexts.push({ text: txt, x: x, y: y, size: size, color: edTextColor, font: edFont });
+          edSelectedText = edTexts.length - 1;
+          renderDrawLayer();
+          syncTextSizeSlider();
           playPop();
-          liveRegion.textContent = 'Text added to your photo.';
+          liveRegion.textContent = 'Text added to your photo. Drag it to move it, or pinch it to resize it.';
         }
+        textSizeSlider.addEventListener('input', function () {
+          var t = edTexts[edSelectedText];
+          if (!t) return;
+          if (!edSliderPreState) edSliderPreState = captureState();
+          t.size = parseFloat(textSizeSlider.value);
+          textSizeSlider.style.setProperty('--fill', ((t.size - textSizeSlider.min) / (textSizeSlider.max - textSizeSlider.min) * 100) + '%');
+          renderDrawLayer();
+        });
+        textSizeSlider.addEventListener('change', function () {
+          if (edSliderPreState) {
+            pushHistoryState(edSliderPreState);
+            edSliderPreState = null;
+            playClick();
+            liveRegion.textContent = 'Text size changed.';
+          }
+        });
         document.getElementById('addTextBtn').addEventListener('click', function () {
           if (editDrawCanvas.width > 0) {
             stampText(editDrawCanvas.width / 2, editDrawCanvas.height / 2);
           }
         });
 
+        function hitTestText(p) {
+          for (var i = edTexts.length - 1; i >= 0; i--) {
+            var b = textBounds(edTexts[i]);
+            if (p.x >= b.x && p.x <= b.x + b.w && p.y >= b.y && p.y <= b.y + b.h) return i;
+          }
+          return -1;
+        }
+        function pointerPair() {
+          var keys = Object.keys(edPointers);
+          if (keys.length < 2) return null;
+          return [edPointers[keys[0]], edPointers[keys[1]]];
+        }
+        function pointerDist() {
+          var pair = pointerPair();
+          if (!pair) return 0;
+          var dx = pair[0].x - pair[1].x, dy = pair[0].y - pair[1].y;
+          return Math.sqrt(dx * dx + dy * dy);
+        }
+        function pointerMid() {
+          var pair = pointerPair();
+          if (!pair) return { x: 0, y: 0 };
+          return { x: (pair[0].x + pair[1].x) / 2, y: (pair[0].y + pair[1].y) / 2 };
+        }
+        function clampTextPos(t) {
+          t.x = Math.max(0, Math.min(editDrawCanvas.width, t.x));
+          t.y = Math.max(0, Math.min(editDrawCanvas.height, t.y));
+        }
+
         editDrawCanvas.addEventListener('pointerdown', function (ev) {
           if (edTool === 'crop') return;
           ev.preventDefault();
           try { editDrawCanvas.setPointerCapture(ev.pointerId); } catch (err) {}
           var p = canvasPos(ev, editDrawCanvas);
-          if (edTool === 'text') { stampText(p.x, p.y); return; }
+          edPointers[ev.pointerId] = p;
+          if (edTool === 'text') {
+            if (Object.keys(edPointers).length === 2 && edSelectedText >= 0 && edTexts[edSelectedText]) {
+              var mid = pointerMid();
+              var sel = edTexts[edSelectedText];
+              edPinch = {
+                origSize: sel.size, origX: sel.x, origY: sel.y,
+                startDist: pointerDist(), startMidX: mid.x, startMidY: mid.y,
+                changed: false,
+                preState: edTextDrag ? edTextDrag.preState : captureState()
+              };
+              edTextDrag = null;
+              return;
+            }
+            if (edPinch || edGestureDone) return;
+            var hit = hitTestText(p);
+            if (hit >= 0) {
+              edSelectedText = hit;
+              var ht = edTexts[hit];
+              edTextDrag = {
+                id: ev.pointerId, startX: p.x, startY: p.y,
+                origX: ht.x, origY: ht.y, moved: false,
+                preState: captureState()
+              };
+              renderDrawLayer();
+              syncTextSizeSlider();
+              return;
+            }
+            var hasText = editorTextInput.value.replace(/^\s+|\s+$/g, '') !== '';
+            if (!hasText) {
+              edSelectedText = -1;
+              renderDrawLayer();
+              syncTextSizeSlider();
+            }
+            stampText(p.x, p.y);
+            return;
+          }
           pushHistory();
           edPointerDown = true;
           edStrokeActive = true;
@@ -2847,15 +3046,71 @@
           strokeDot(p.x, p.y);
         });
         editDrawCanvas.addEventListener('pointermove', function (ev) {
+          if (edPointers[ev.pointerId]) edPointers[ev.pointerId] = canvasPos(ev, editDrawCanvas);
+          if (edTool === 'text') {
+            if (edPinch && Object.keys(edPointers).length >= 2) {
+              ev.preventDefault();
+              var pt = edTexts[edSelectedText];
+              if (!pt) { edPinch = null; return; }
+              var d = pointerDist();
+              var midNow = pointerMid();
+              if (edPinch.startDist > 0) {
+                var maxSize = Math.max(240, editDrawCanvas.width * 0.6);
+                var newSize = Math.max(10, Math.min(maxSize, edPinch.origSize * d / edPinch.startDist));
+                if (Math.abs(newSize - pt.size) > 0.5 || Math.abs(midNow.x - edPinch.startMidX) > 1 || Math.abs(midNow.y - edPinch.startMidY) > 1) edPinch.changed = true;
+                pt.size = newSize;
+                pt.x = edPinch.origX + (midNow.x - edPinch.startMidX);
+                pt.y = edPinch.origY + (midNow.y - edPinch.startMidY);
+                clampTextPos(pt);
+                renderDrawLayer();
+                syncTextSizeSlider();
+              }
+              return;
+            }
+            if (edTextDrag && ev.pointerId === edTextDrag.id) {
+              ev.preventDefault();
+              var p2 = canvasPos(ev, editDrawCanvas);
+              var dx = p2.x - edTextDrag.startX, dy = p2.y - edTextDrag.startY;
+              if (Math.abs(dx) > 1 || Math.abs(dy) > 1) edTextDrag.moved = true;
+              var dt = edTexts[edSelectedText];
+              if (dt) {
+                dt.x = edTextDrag.origX + dx;
+                dt.y = edTextDrag.origY + dy;
+                clampTextPos(dt);
+                renderDrawLayer();
+              }
+            }
+            return;
+          }
           if (!edPointerDown || edTool !== 'draw') return;
           ev.preventDefault();
           var p = canvasPos(ev, editDrawCanvas);
           strokeSegment(edLastX, edLastY, p.x, p.y);
           edLastX = p.x; edLastY = p.y;
         });
-        function endDrawPointer(ev) { edPointerDown = false; edStrokeActive = false; }
-        editDrawCanvas.addEventListener('pointerup', endDrawPointer);
-        editDrawCanvas.addEventListener('pointercancel', endDrawPointer);
+        function endEditorPointer(ev) {
+          delete edPointers[ev.pointerId];
+          if (edPinch && Object.keys(edPointers).length < 2) {
+            if (edPinch.changed) {
+              pushHistoryState(edPinch.preState);
+              liveRegion.textContent = 'Text resized.';
+            }
+            edPinch = null;
+            if (Object.keys(edPointers).length > 0) edGestureDone = true;
+          }
+          if (edTextDrag && ev.pointerId === edTextDrag.id) {
+            if (edTextDrag.moved) {
+              pushHistoryState(edTextDrag.preState);
+              liveRegion.textContent = 'Text moved.';
+            }
+            edTextDrag = null;
+          }
+          if (Object.keys(edPointers).length === 0) edGestureDone = false;
+          edPointerDown = false;
+          edStrokeActive = false;
+        }
+        editDrawCanvas.addEventListener('pointerup', endEditorPointer);
+        editDrawCanvas.addEventListener('pointercancel', endEditorPointer);
 
         function paintCropRect() {
           cropCtx.clearRect(0, 0, editCropCanvas.width, editCropCanvas.height);
@@ -2911,19 +3166,27 @@
           var r = edCropRect;
           var rx = Math.round(r.x), ry = Math.round(r.y);
           var rw = Math.round(r.w), rh = Math.round(r.h);
-          var comp = document.createElement('canvas');
-          comp.width = rw; comp.height = rh;
-          var cctx = comp.getContext('2d');
-          cctx.drawImage(editBaseCanvas, rx, ry, rw, rh, 0, 0, rw, rh);
-          cctx.drawImage(editDrawCanvas, rx, ry, rw, rh, 0, 0, rw, rh);
+          var baseCrop = document.createElement('canvas');
+          baseCrop.width = rw; baseCrop.height = rh;
+          baseCrop.getContext('2d').drawImage(editBaseCanvas, rx, ry, rw, rh, 0, 0, rw, rh);
+          var strokeCrop = document.createElement('canvas');
+          strokeCrop.width = rw; strokeCrop.height = rh;
+          if (edStrokeCanvas.width > 0) strokeCrop.getContext('2d').drawImage(edStrokeCanvas, rx, ry, rw, rh, 0, 0, rw, rh);
           editBaseCanvas.width = rw; editBaseCanvas.height = rh;
           editDrawCanvas.width = rw; editDrawCanvas.height = rh;
           editCropCanvas.width = rw; editCropCanvas.height = rh;
+          edStrokeCanvas.width = rw; edStrokeCanvas.height = rh;
           baseCtx.clearRect(0, 0, rw, rh);
-          baseCtx.drawImage(comp, 0, 0);
-          drawCtx.clearRect(0, 0, rw, rh);
+          baseCtx.drawImage(baseCrop, 0, 0);
+          edStrokeCtx.clearRect(0, 0, rw, rh);
+          edStrokeCtx.drawImage(strokeCrop, 0, 0);
+          for (var ti = 0; ti < edTexts.length; ti++) {
+            edTexts[ti].x -= rx;
+            edTexts[ti].y -= ry;
+          }
           fitEditorStage(rw, rh);
           clearCropSelection();
+          renderDrawLayer();
           liveRegion.textContent = 'Crop applied. You can keep editing your photo.';
         });
 
@@ -2932,7 +3195,8 @@
           comp.width = editBaseCanvas.width; comp.height = editBaseCanvas.height;
           var cctx = comp.getContext('2d');
           cctx.drawImage(editBaseCanvas, 0, 0);
-          cctx.drawImage(editDrawCanvas, 0, 0);
+          if (edStrokeCanvas.width > 0) cctx.drawImage(edStrokeCanvas, 0, 0);
+          for (var si = 0; si < edTexts.length; si++) drawTextObj(cctx, edTexts[si]);
           var link = document.createElement('a');
           link.download = 'pussy gallery.png';
           link.href = comp.toDataURL('image/png');
